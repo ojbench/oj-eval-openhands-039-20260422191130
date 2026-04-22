@@ -63,6 +63,22 @@ public:
         for (size_t k = 0; k < indices_.size(); ++k) {
             if (indices_[k] >= cols_) throw invalid_index();
         }
+        // Ensure each row has indices sorted ascending; perform insertion sort per row
+        for (size_t i = 0; i < rows_; ++i) {
+            size_t s = indptr_[i], e = indptr_[i + 1];
+            for (size_t x = s + 1; x < e; ++x) {
+                size_t key = indices_[x];
+                T val = data_[x];
+                size_t pos = x;
+                while (pos > s && indices_[pos - 1] > key) {
+                    indices_[pos] = indices_[pos - 1];
+                    data_[pos] = data_[pos - 1];
+                    --pos;
+                }
+                indices_[pos] = key;
+                data_[pos] = val;
+            }
+        }
     }
 
     // Copy constructor
@@ -111,9 +127,14 @@ public:
         if (i >= rows_ || j >= cols_) throw invalid_index();
         size_t start = indptr_[i];
         size_t end = indptr_[i + 1];
-        for (size_t k = start; k < end; ++k) {
-            if (indices_[k] == j) return data_[k];
+        size_t l = start, r = end;
+        while (l < r) {
+            size_t mid = l + ((r - l) >> 1);
+            size_t col = indices_[mid];
+            if (col < j) l = mid + 1;
+            else r = mid;
         }
+        if (l < end && indices_[l] == j) return data_[l];
         return T();
     }
 
@@ -122,18 +143,20 @@ public:
         if (i >= rows_ || j >= cols_) throw invalid_index();
         size_t start = indptr_[i];
         size_t end = indptr_[i + 1];
-        for (size_t k = start; k < end; ++k) {
-            if (indices_[k] == j) {
-                data_[k] = value;
-                return;
-            }
+        size_t l = start, r = end;
+        while (l < r) {
+            size_t mid = l + ((r - l) >> 1);
+            size_t col = indices_[mid];
+            if (col < j) l = mid + 1;
+            else r = mid;
         }
-        // Insert new element at the end of row i
-        indices_.insert(indices_.begin() + end, j);
-        data_.insert(data_.begin() + end, value);
-        for (size_t r = i + 1; r < indptr_.size(); ++r) {
-            ++indptr_[r];
+        if (l < end && indices_[l] == j) {
+            data_[l] = value;
+            return;
         }
+        indices_.insert(indices_.begin() + l, j);
+        data_.insert(data_.begin() + l, value);
+        for (size_t rpos = i + 1; rpos < indptr_.size(); ++rpos) ++indptr_[rpos];
     }
 
     // Access CSR components
